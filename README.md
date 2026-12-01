@@ -1,6 +1,8 @@
 # E-commerce Customer & Sales Analytics in SQL
 
-End-to-end SQL analysis of **1M+ real transactions** from a UK online retailer (Dec 2009 – Dec 2011). It covers data cleaning and modelling, sales performance, customer segmentation (RFM), cohort retention and product / basket analysis, with business recommendations.
+End-to-end SQL analysis of **1M+ real transactions** from a UK online retailer (Dec 2009 – Dec 2011). It covers data cleaning and modelling, sales performance, customer segmentation (RFM), cohort retention and product / basket analysis, with business recommendations, plus an **interactive Power BI dashboard** built on the SQL model.
+
+![Power BI dashboard: overview](images/powerbi_1_overview.png)
 
 **SQL skills used:** CTEs (incl. recursive) · window functions (`LAG`, `RANK`, `ROW_NUMBER`, `NTILE`, running `SUM() OVER`) · `CASE` logic · self-joins · conditional aggregation / pivots · subqueries · data modelling with `CREATE TABLE AS` + indexes
 
@@ -18,7 +20,11 @@ sql/
   04_cohort_retention.sql    monthly cohort retention matrix and retention curve
   05_product_analysis.sql    gross vs net revenue, top products, Pareto, return rates, bought-together pairs
 results/                     output of every query (CSV) + RESULTS.md with all tables
-images/                      charts built from query results
+images/                      charts built from query results + Power BI screenshots
+powerbi/
+  Ecommerce_Dashboard.pbix   Power BI dashboard (5 pages, data included)
+  export_powerbi_data.py     exports the cleaned SQL model to powerbi/data/*.csv (star schema)
+  data/                      fact & dimension tables used by the dashboard
 load_data.py                 loads the raw Excel file into SQLite, unchanged
 run_analysis.py              runs all SQL files in order, saves results and charts
 ```
@@ -78,6 +84,39 @@ Data-quality checks on the raw data found **19,494 cancellation lines, 243,007 r
 4. **Create bundles** from the top bought-together pairs (jumbo bags, T-light holders, lunch bags, cake cases).
 5. **Investigate high-return products** (several sit at around 49% return rates) and report revenue **net of returns** in management dashboards.
 
+## Power BI dashboard
+
+`powerbi/Ecommerce_Dashboard.pbix` turns the SQL analysis into a 5-page interactive report. Every figure reconciles with the SQL results above (gross £19.65M, returns £716K, 1,049 products = 80% of revenue, the same RFM segments and retention curve).
+
+**Data model (star schema).** `export_powerbi_data.py` exports the cleaned tables from `retail.db` using the same rules as `sql/01`–`05`:
+
+| Table | Grain | Relationships |
+|---|---|---|
+| `fact_orders` | one order (39,516) | → `Date`, `dim_country`, `dim_customers` |
+| `fact_returns` | one cancelled line (17,915) | → `Date`, `dim_country` |
+| `dim_customers` | one customer, with RFM scores & segment | |
+| `dim_products` | one stock code, gross / net revenue, Pareto class | |
+| `fact_cohort_retention` | cohort × months since first order | |
+| `fact_bought_together` | top product pairs (from `sql/05`) | |
+| `Date` | calendar (DAX) | |
+
+About 40 DAX measures (in the `Key Measures` table) cover net revenue, AOV, MoM / YoY growth (`DATEADD`, `SAMEPERIODLASTYEAR`), revenue share, RFM shares, cohort retention and Pareto.
+
+| Page | What it shows |
+|---|---|
+| **Overview** | KPI cards, monthly revenue & orders, UK vs international, revenue by country; Year and Market slicers |
+| **Sales Performance** | orders by weekday and hour, monthly MoM / YoY growth, new vs returning revenue |
+| **Customers (RFM)** | segment share of customers vs revenue, repeat-purchase buckets, segment profile, At-Risk value |
+| **Cohort Retention** | cohort retention heatmap (M1–M12) and the average retention curve |
+| **Products & Baskets** | gross vs net top 10, top 10 by net revenue, Pareto curve, return rates, bought-together pairs |
+
+![Sales performance](images/powerbi_2_sales_performance.png)
+![Customers (RFM)](images/powerbi_3_customers_rfm.png)
+![Cohort retention](images/powerbi_4_cohort_retention.png)
+![Products and baskets](images/powerbi_5_products.png)
+
+> December 2011 only covers 1–9 Dec, so the last month in the trend charts is partial.
+
 ## How to run
 
 ```bash
@@ -85,13 +124,16 @@ pip install -r requirements.txt
 # download online_retail_II.xlsx from the UCI link above into this folder
 python load_data.py      # builds retail.db (SQLite) with the raw data
 python run_analysis.py   # runs sql/01 to 05, writes results/ and images/
+python powerbi/export_powerbi_data.py   # writes powerbi/data/*.csv for the dashboard
 ```
+
+Open `powerbi/Ecommerce_Dashboard.pbix` in Power BI Desktop. To refresh from your own copy, set the `DataFolder` parameter (Transform data → Manage parameters) to the full path of `powerbi/data/`.
 
 The SQL is written for **SQLite**, so no database server is needed. You can also open `retail.db` in **DBeaver** and run the `.sql` files directly. Date functions (`STRFTIME`, `JULIANDAY`) are the only SQLite-specific parts. In MySQL they would be `DATE_FORMAT` and `DATEDIFF`.
 
 ## Tech stack
 
-SQL (SQLite) · Python (pandas, matplotlib) · DBeaver
+SQL (SQLite) · Python (pandas, matplotlib) · Power BI (DAX, Power Query) · DBeaver
 
 ## Author
 
